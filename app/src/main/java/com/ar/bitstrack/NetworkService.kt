@@ -70,10 +70,10 @@ class NetworkService : Service() {
         val speedUp = formatSpeed(txDelta)
         val totalToday = formatBytes(todayTotalBytes)
 
-        val title = "↓ $speedDown ↑ $speedUp"
-        val bigText = "BitsTrack 🚀\n$title\nToday: $totalToday"
+        val contentText = "↓ $speedDown  ↑ $speedUp"
+        val expandedText = "Download: $speedDown\nUpload: $speedUp\nToday: $totalToday"
 
-        updateNotification(title, bigText)
+        updateNotification(contentText, expandedText)
 
         lastTotalRx = currentRx
         lastTotalTx = currentTx
@@ -89,16 +89,17 @@ class NetworkService : Service() {
         sendBroadcast(intent)
     }
 
-    private fun updateNotification(title: String, bigText: String) {
+    private fun updateNotification(contentText: String, expandedText: String) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, createNotification(title, bigText))
+        manager.notify(NOTIFICATION_ID, createNotification(contentText, expandedText))
     }
 
-    private fun createNotification(title: String, bigText: String): Notification {
+    private fun createNotification(contentText: String, expandedText: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
+            .setContentTitle("BitsTrack 🚀")
+            .setContentText(contentText)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
