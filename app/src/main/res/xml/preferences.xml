@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="@string/category_general">
+        <ListPreference
+            app:defaultValue="system"
+            app:entries="@array/theme_entries"
+            app:entryValues="@array/theme_values"
+            app:key="theme"
+            app:title="@string/pref_theme_title" />
+
+        <ListPreference
+            app:defaultValue="auto"
+            app:entries="@array/units_entries"
+            app:entryValues="@array/units_values"
+            app:key="units"
+            app:title="@string/pref_units_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="start_on_boot"
+            app:title="@string/pref_start_on_boot_title" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/category_overlay">
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="overlay_enabled"
+            app:title="@string/pref_overlay_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="show_separate"
+            app:title="@string/pref_show_separate_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="auto_hide"
+            app:title="@string/pref_auto_hide_title" />
+
+        <ListPreference
+            app:defaultValue="medium"
+            app:entries="@array/size_entries"
+            app:entryValues="@array/size_values"
+            app:key="overlay_size"
+            app:title="@string/pref_overlay_size_title" />
+
+        <SeekBarPreference
+            app:defaultValue="80"
+            app:key="transparency"
+            app:max="100"
+            app:min="20"
+            app:title="@string/pref_transparency_title" />
+    </PreferenceCategory>
+
+</PreferenceScreen>
