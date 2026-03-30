@@ -1,3 +1,19 @@
 <resources>
     <string name="app_name">BitsTrack</string>
+    <string name="speed_down_format">↓ %1$s</string>
+    <string name="speed_up_format">↑ %1$s</string>
+    <string name="speed_combined_format">↓ %1$s ↑ %2$s</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="category_general">General</string>
+    <string name="category_overlay">Overlay</string>
+
+    <string name="pref_theme_title">Theme</string>
+    <string name="pref_overlay_title">Enable Floating Speed</string>
+    <string name="pref_show_separate_title">Show Upload/Download Separately</string>
+    <string name="pref_units_title">Units</string>
+    <string name="pref_auto_hide_title">Auto-hide when speed is zero</string>
+    <string name="pref_start_on_boot_title">Start on boot</string>
+    <string name="pref_overlay_size_title">Overlay Size</string>
+    <string name="pref_transparency_title">Transparency</string>
 </resources>

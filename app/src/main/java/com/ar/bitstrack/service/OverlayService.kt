@@ -8,8 +8,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.os.Build
-import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -28,33 +28,41 @@ class OverlayService : Service() {
     private var tvUp: TextView? = null
     private lateinit var settingsRepository: SettingsRepository
 
-    private var initialX: Int = 0
-    private var initialY: Int = 0
-    private var initialTouchX: Float = 0f
-    private var initialTouchY: Float = 0f
+    private var hideRunnable: Runnable? = null
+    private val handler = Handler(Looper.getMainLooper())
 
     private val statsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == NetworkService.ACTION_STATS_UPDATE) {
-                val rxDelta = intent.getLongExtra(NetworkService.EXTRA_RX_DELTA, 0L)
-                val txDelta = intent.getLongExtra(NetworkService.EXTRA_TX_DELTA, 0L)
-                
-                if (settingsRepository.autoHide && rxDelta == 0L && txDelta == 0L) {
-                    overlayView?.visibility = View.GONE
-                } else {
-                    overlayView?.visibility = View.VISIBLE
-                    val down = intent.getStringExtra(NetworkService.EXTRA_SPEED_DOWN) ?: "0 B/s"
-                    val up = intent.getStringExtra(NetworkService.EXTRA_SPEED_UP) ?: "0 B/s"
+            when (intent?.action) {
+                NetworkService.ACTION_STATS_UPDATE -> {
+                    val rxDelta = intent.getLongExtra(NetworkService.EXTRA_RX_DELTA, 0L)
+                    val txDelta = intent.getLongExtra(NetworkService.EXTRA_TX_DELTA, 0L)
                     
-                    if (settingsRepository.showSeparate) {
-                        tvDown?.visibility = View.VISIBLE
-                        tvUp?.visibility = View.VISIBLE
-                        tvDown?.text = "↓ $down"
-                        tvUp?.text = "↑ $up"
+                    if (settingsRepository.autoHide && rxDelta == 0L && txDelta == 0L) {
+                        // Delay hiding to avoid flickering
+                        hideRunnable?.let { handler.removeCallbacks(it) }
+                        hideRunnable = Runnable { overlayView?.visibility = View.GONE }
+                        handler.postDelayed(hideRunnable!!, 2000) // Hide after 2 seconds of no activity
                     } else {
-                        tvUp?.visibility = View.GONE
-                        tvDown?.text = "↓ $down ↑ $up"
+                        // Cancel any pending hide and show immediately
+                        hideRunnable?.let { handler.removeCallbacks(it) }
+                        overlayView?.visibility = View.VISIBLE
+                        val down = intent.getStringExtra(NetworkService.EXTRA_SPEED_DOWN) ?: "0 B/s"
+                        val up = intent.getStringExtra(NetworkService.EXTRA_SPEED_UP) ?: "0 B/s"
+                        
+                        if (settingsRepository.showSeparate) {
+                            tvDown?.visibility = View.VISIBLE
+                            tvUp?.visibility = View.VISIBLE
+                            tvDown?.text = "↓ $down"
+                            tvUp?.text = "↑ $up"
+                        } else {
+                            tvUp?.visibility = View.GONE
+                            tvDown?.text = "↓ $down ↑ $up"
+                        }
                     }
+                }
+                "com.ar.bitstrack.OVERLAY_SETTINGS_CHANGED" -> {
+                    applySettings()
                 }
             }
         }
@@ -95,17 +103,59 @@ class OverlayService : Service() {
                     initialY = params.y
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
+                    isDragging = false
+                    lastSavedX = params.x
+                    lastSavedY = params.y
+                    // Provide visual feedback during drag
+                    overlayView?.alpha = (settingsRepository.transparency / 100f) * 0.7f
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = initialX + (event.rawX - initialTouchX).toInt()
-                    params.y = initialY + (event.rawY - initialTouchY).toInt()
-                    windowManager?.updateViewLayout(overlayView, params)
+                    val deltaX = (event.rawX - initialTouchX).toInt()
+                    val deltaY = (event.rawY - initialTouchY).toInt()
+                    
+                    // Only consider it dragging if moved more than 10 pixels
+                    if (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10) {
+                        isDragging = true
+                    }
+                    
+                    if (isDragging) {
+                        params.x = initialX + deltaX
+                        params.y = initialY + deltaY
+                        
+                        // Constrain to screen bounds
+                        val screenWidth = resources.displayMetrics.widthPixels
+                        val screenHeight = resources.displayMetrics.heightPixels
+                        val viewWidth = (overlayView?.width ?: 0).toFloat()
+                        val viewHeight = (overlayView?.height ?: 0).toFloat()
+                        val scale = when (settingsRepository.overlaySize) {
+                            SettingsRepository.SIZE_SMALL -> 0.8f
+                            SettingsRepository.SIZE_LARGE -> 1.2f
+                            else -> 1.0f
+                        }
+                        
+                        val scaledWidth = viewWidth * scale
+                        val scaledHeight = viewHeight * scale
+                        
+                        params.x = params.x.coerceIn(0, (screenWidth - scaledWidth).toInt())
+                        params.y = params.y.coerceIn(0, (screenHeight - scaledHeight).toInt())
+                        
+                        windowManager?.updateViewLayout(overlayView, params)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    settingsRepository.overlayX = params.x
-                    settingsRepository.overlayY = params.y
+                    // Restore normal transparency
+                    overlayView?.alpha = settingsRepository.transparency / 100f
+                    
+                    // Only save position if we were actually dragging
+                    if (isDragging && (params.x != lastSavedX || params.y != lastSavedY)) {
+                        settingsRepository.overlayX = params.x
+                        settingsRepository.overlayY = params.y
+                        lastSavedX = params.x
+                        lastSavedY = params.y
+                    }
+                    isDragging = false
                     true
                 }
                 else -> false
@@ -114,18 +164,24 @@ class OverlayService : Service() {
 
         windowManager?.addView(overlayView, params)
         
+        val filter = IntentFilter().apply {
+            addAction(NetworkService.ACTION_STATS_UPDATE)
+            addAction("com.ar.bitstrack.OVERLAY_SETTINGS_CHANGED")
+        }
         ContextCompat.registerReceiver(
             this, 
             statsReceiver, 
-            IntentFilter(NetworkService.ACTION_STATS_UPDATE), 
+            filter, 
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
 
     private fun applySettings() {
+        // Apply transparency
         val alpha = settingsRepository.transparency / 100f
         overlayView?.alpha = alpha
         
+        // Apply size scaling
         val scale = when (settingsRepository.overlaySize) {
             SettingsRepository.SIZE_SMALL -> 0.8f
             SettingsRepository.SIZE_LARGE -> 1.2f
@@ -133,10 +189,23 @@ class OverlayService : Service() {
         }
         overlayView?.scaleX = scale
         overlayView?.scaleY = scale
+        
+        // Update text visibility based on showSeparate setting
+        if (settingsRepository.showSeparate) {
+            tvDown?.visibility = View.VISIBLE
+            tvUp?.visibility = View.VISIBLE
+        } else {
+            tvUp?.visibility = View.GONE
+            tvDown?.visibility = View.VISIBLE
+        }
+        
+        // Update layout if needed
+        overlayView?.let { windowManager?.updateViewLayout(it, it.layoutParams) }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        hideRunnable?.let { handler.removeCallbacks(it) }
         unregisterReceiver(statsReceiver)
         overlayView?.let { windowManager?.removeView(it) }
     }
