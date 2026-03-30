@@ -9,15 +9,23 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,7 +129,8 @@ fun BitsTrackTheme(content: @Composable () -> Unit) {
             primary = Color(0xFF64B5F6),
             secondary = Color(0xFF81C784),
             background = Color(0xFF121212),
-            surface = Color(0xFF1E1E1E)
+            surface = Color(0xFF1E1E1E),
+            onSurface = Color.White
         ),
         content = content
     )
@@ -141,87 +150,179 @@ fun BitsTrackUI(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "BitsTrack 🚀",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = if (isRunning) "Monitoring Active" else "Service Stopped",
-                color = if (isRunning) Color(0xFF81C784) else Color(0xFFE57373),
-                fontWeight = FontWeight.Medium
-            )
+            // Header Section
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "BitsTrack 🚀",
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = "Real-time Network Monitor",
+                    fontSize = 14.sp,
+                    color = Color.Gray,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
-            Spacer(modifier = Modifier.height(32.dp))
-
+            // Stats Card Section
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp),
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                ),
+                elevation = CardDefaults.cardElevation(12.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    StatRow("Download", stats.down, Color(0xFF64B5F6))
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp), color = Color.Gray.copy(alpha = 0.2f))
-                    StatRow("Upload", stats.up, Color(0xFFBA68C8))
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp), color = Color.Gray.copy(alpha = 0.2f))
-                    StatRow("Today Usage", stats.today, Color(0xFF81C784))
+                    StatusIndicator(isRunning)
+                    
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Down Speed (Large)
+                    Text(
+                        text = stats.down,
+                        fontSize = 48.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (isRunning) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.5f)
+                    )
+                    Text(
+                        text = "Current Download",
+                        fontSize = 12.sp,
+                        color = Color.Gray,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(32.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        SmallStatItem("Upload", stats.up, Color(0xFFBA68C8))
+                        Box(modifier = Modifier.width(1.dp).height(40.dp).background(Color.Gray.copy(alpha = 0.2f)))
+                        SmallStatItem("Today", stats.today, Color(0xFF81C784))
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(40.dp))
-
-            if (!isRunning) {
-                GradientButton("Start Monitoring", listOf(Color(0xFF2196F3), Color(0xFF00BCD4)), onStart)
-            } else {
-                GradientButton("Stop Monitoring", listOf(Color(0xFFF44336), Color(0xFFE91E63)), onStop)
+            // Button Section
+            Box(modifier = Modifier.padding(bottom = 24.dp)) {
+                if (!isRunning) {
+                    PremiumButton(
+                        text = "Start Monitoring",
+                        icon = Icons.Default.PlayArrow,
+                        colors = listOf(Color(0xFF2196F3), Color(0xFF00BCD4)),
+                        onClick = onStart
+                    )
+                } else {
+                    PremiumButton(
+                        text = "Stop Monitoring",
+                        icon = Icons.Default.Refresh,
+                        colors = listOf(Color(0xFFF44336), Color(0xFFE91E63)),
+                        onClick = onStop
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-fun StatRow(label: String, value: String, color: Color) {
+fun StatusIndicator(active: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (active) Color(0xFF81C784).copy(alpha = 0.1f) else Color(0xFFE57373).copy(alpha = 0.1f))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(label, color = Color.Gray, fontSize = 14.sp)
-        Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(if (active) Color(0xFF81C784) else Color(0xFFE57373))
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = if (active) "ACTIVE" else "STOPPED",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            color = if (active) Color(0xFF81C784) else Color(0xFFE57373),
+            letterSpacing = 1.sp
+        )
     }
 }
 
 @Composable
-fun GradientButton(text: String, colors: List<Color>, onClick: () -> Unit) {
+fun SmallStatItem(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = color
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = Color.Gray,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+fun PremiumButton(
+    text: String,
+    icon: ImageVector,
+    colors: List<Color>,
+    onClick: () -> Unit
+) {
     Button(
         onClick = onClick,
         contentPadding = PaddingValues(),
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(64.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.horizontalGradient(colors))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = text,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
