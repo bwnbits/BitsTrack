@@ -70,40 +70,50 @@ class NetworkService : Service() {
         val speedUp = formatSpeed(txDelta)
         val totalToday = formatBytes(todayTotalBytes)
 
-        val content = "↓ $speedDown  ↑ $speedUp"
-        val bigText = "Download: $speedDown\nUpload: $speedUp\nToday's Total: $totalToday"
+        val title = "↓ $speedDown ↑ $speedUp"
+        val bigText = "BitsTrack 🚀\n$title\nToday: $totalToday"
 
-        updateNotification(content, bigText)
+        updateNotification(title, bigText)
 
         lastTotalRx = currentRx
         lastTotalTx = currentTx
         saveProgress()
+        
+        // Broadcast to Activity
+        val intent = Intent(ACTION_STATS_UPDATE).apply {
+            putExtra(EXTRA_SPEED_DOWN, speedDown)
+            putExtra(EXTRA_SPEED_UP, speedUp)
+            putExtra(EXTRA_TODAY_USAGE, totalToday)
+            `package` = packageName
+        }
+        sendBroadcast(intent)
     }
 
-    private fun updateNotification(content: String, bigText: String) {
+    private fun updateNotification(title: String, bigText: String) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, createNotification(content, bigText))
+        manager.notify(NOTIFICATION_ID, createNotification(title, bigText))
     }
 
-    private fun createNotification(content: String, bigText: String): Notification {
+    private fun createNotification(title: String, bigText: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Network Monitor")
-            .setContentText(content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setContentTitle(title)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
     }
 
-    private fun formatSpeed(bytes: Long): String {
+    private fun formatSpeed(bytesPerSecond: Long): String {
         return when {
-            bytes >= 1024 * 1024 -> String.format("%.1f MB/s", bytes / (1024.0 * 1024.0))
-            bytes >= 1024 -> String.format("%.1f KB/s", bytes / 1024.0)
-            else -> "$bytes B/s"
+            bytesPerSecond >= 1024 * 1024 * 1024 -> String.format("%.1f GB/s", bytesPerSecond / (1024.0 * 1024.0 * 1024.0))
+            bytesPerSecond >= 1024 * 1024 -> String.format("%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+            bytesPerSecond >= 1024 -> String.format("%.1f KB/s", bytesPerSecond / 1024.0)
+            else -> "$bytesPerSecond B/s"
         }
     }
 
@@ -139,7 +149,6 @@ class NetworkService : Service() {
                 "Network Usage Monitor",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows real-time network speed and daily usage"
                 setShowBadge(false)
                 setSound(null, null)
                 enableLights(false)
@@ -150,9 +159,7 @@ class NetworkService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
         handler.removeCallbacks(updateRunnable)
@@ -168,5 +175,10 @@ class NetworkService : Service() {
         private const val PREFS_NAME = "network_stats_prefs"
         private const val KEY_TODAY_BYTES = "today_bytes"
         private const val KEY_LAST_DAY = "last_day"
+        
+        const val ACTION_STATS_UPDATE = "com.ar.bitstrack.STATS_UPDATE"
+        const val EXTRA_SPEED_DOWN = "speed_down"
+        const val EXTRA_SPEED_UP = "speed_up"
+        const val EXTRA_TODAY_USAGE = "today_usage"
     }
 }
