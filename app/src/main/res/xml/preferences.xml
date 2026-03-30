@@ -46,7 +46,7 @@
             app:title="@string/pref_overlay_size_title" />
 
         <SeekBarPreference
-            android:defaultValue="80"
+            app:defaultValue="80"
             app:key="transparency"
             app:min="20"
             app:max="100"
