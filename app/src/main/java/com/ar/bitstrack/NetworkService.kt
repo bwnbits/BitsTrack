@@ -13,7 +13,6 @@ class NetworkService : Service() {
     private var lastRx: Long = 0
     private var lastTx: Long = 0
 
-    // FIX: Volatile flag to safely stop the monitoring thread when service is destroyed
     @Volatile
     private var isRunning = false
 
@@ -22,20 +21,18 @@ class NetworkService : Service() {
 
         createNotificationChannel()
 
-        // FIX: Guard against UNSUPPORTED (-1) from TrafficStats
         lastRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0)
         lastTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0)
 
-        // FIX: On Android 14+ (API 34+), startForeground requires the service type flag
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                createNotification("Starting..."),
+                createNotification("Starting...", "Starting..."),
                 android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
         } else {
-            startForeground(NOTIFICATION_ID, createNotification("Starting..."))
+            startForeground(NOTIFICATION_ID, createNotification("Starting...", "Starting..."))
         }
 
         isRunning = true
@@ -44,18 +41,18 @@ class NetworkService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // FIX: Signal the thread to stop cleanly
         isRunning = false
     }
 
+    // ✅ MAIN LOOP (FIXED)
     private fun startMonitoring() {
         Thread {
             try {
                 while (isRunning) {
+
                     val newRx = TrafficStats.getTotalRxBytes()
                     val newTx = TrafficStats.getTotalTxBytes()
 
-                    // FIX: Skip update if TrafficStats returns UNSUPPORTED (-1)
                     if (newRx == TrafficStats.UNSUPPORTED.toLong() ||
                         newTx == TrafficStats.UNSUPPORTED.toLong()
                     ) {
@@ -69,15 +66,19 @@ class NetworkService : Service() {
                     lastRx = newRx
                     lastTx = newTx
 
-                    val text = "↓ ${speedDown} KB/s   ↑ ${speedUp} KB/s"
+                    val todayUsage = getTodayDataUsage()
+
+                    val text = "↓ ${speedDown} KB/s ↑ ${speedUp} KB/s"
+                    val bigText = "$text\nToday: $todayUsage"
 
                     val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-                    manager.notify(NOTIFICATION_ID, createNotification(text))
+                    manager.notify(
+                        NOTIFICATION_ID,
+                        createNotification(text, bigText)
+                    )
 
                     Thread.sleep(1000)
                 }
-            } catch (e: InterruptedException) {
-                // Thread interrupted cleanly — no need to crash
             } catch (e: Exception) {
                 e.printStackTrace()
                 stopSelf()
@@ -85,10 +86,12 @@ class NetworkService : Service() {
         }.start()
     }
 
-    private fun createNotification(content: String): Notification {
+    // ✅ NOTIFICATION (UPDATED)
+    private fun createNotification(content: String, bigText: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("BitsTrack 🚀")
             .setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -98,6 +101,58 @@ class NetworkService : Service() {
             .build()
     }
 
+    // ✅ TODAY USAGE
+    private fun getTodayDataUsage(): String {
+        return try {
+            val usageStatsManager =
+                getSystemService(NETWORK_STATS_SERVICE) as android.app.usage.NetworkStatsManager
+
+            val endTime = System.currentTimeMillis()
+
+            val calendar = java.util.Calendar.getInstance()
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+
+            val startTime = calendar.timeInMillis
+
+            val stats = usageStatsManager.querySummary(
+                android.net.ConnectivityManager.TYPE_WIFI,
+                null,
+                startTime,
+                endTime
+            )
+
+            var totalBytes = 0L
+            val bucket = android.app.usage.NetworkStats.Bucket()
+
+            while (stats.hasNextBucket()) {
+                stats.getNextBucket(bucket)
+                totalBytes += bucket.rxBytes + bucket.txBytes
+            }
+
+            stats.close()
+
+            formatBytes(totalBytes)
+
+        } catch (e: Exception) {
+            "0 MB"
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val kb = bytes / 1024.0
+        val mb = kb / 1024.0
+        val gb = mb / 1024.0
+
+        return when {
+            gb >= 1 -> String.format("%.2f GB", gb)
+            mb >= 1 -> String.format("%.2f MB", mb)
+            else -> String.format("%.0f KB", kb)
+        }
+    }
+
+    // ✅ CHANNEL
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -105,10 +160,11 @@ class NetworkService : Service() {
                 "BitsTrack Speed",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                setShowBadge(false)      // No badge for a live stats notification
+                setShowBadge(false)
                 enableLights(false)
                 enableVibration(false)
             }
+
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
