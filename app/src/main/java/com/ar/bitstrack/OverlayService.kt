@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -26,8 +25,10 @@ class OverlayService : Service() {
     private val statsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == NetworkService.ACTION_STATS_UPDATE) {
-                tvDown?.text = "↓ ${intent.getStringExtra(NetworkService.EXTRA_SPEED_DOWN) ?: "0 B/s"}"
-                tvUp?.text = "↑ ${intent.getStringExtra(NetworkService.EXTRA_SPEED_UP) ?: "0 B/s"}"
+                val down = intent.getStringExtra(NetworkService.EXTRA_SPEED_DOWN) ?: "0 B/s"
+                val up = intent.getStringExtra(NetworkService.EXTRA_SPEED_UP) ?: "0 B/s"
+                tvDown?.text = "↓ $down"
+                tvUp?.text = "↑ $up"
             }
         }
     }
@@ -46,18 +47,25 @@ class OverlayService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) 
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY 
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or 
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or 
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 20
-            y = 10
+            // Adjust margins to not overlap system icons (values in pixels, roughly matching dp)
+            x = 20 // right margin
+            y = 50 // top margin
         }
 
         windowManager?.addView(overlayView, params)
         
         ContextCompat.registerReceiver(
-            this, statsReceiver, IntentFilter(NetworkService.ACTION_STATS_UPDATE), ContextCompat.RECEIVER_NOT_EXPORTED
+            this, 
+            statsReceiver, 
+            IntentFilter(NetworkService.ACTION_STATS_UPDATE), 
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
 

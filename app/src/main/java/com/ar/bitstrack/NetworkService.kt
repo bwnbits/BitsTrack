@@ -18,7 +18,12 @@ class NetworkService : Service() {
     private var lastTotalRx: Long = 0
     private var lastTotalTx: Long = 0
     private var todayTotalBytes: Long = 0
+    private var monthlyTotalBytes: Long = 0
     private var lastUpdateDay: Int = -1
+    private var lastUpdateMonth: Int = -1
+
+    private var hasWarnedMonthly90 = false
+    private var hasWarnedDaily = false
 
     private val updateRunnable = object : Runnable {
         override fun run() {
@@ -34,9 +39,12 @@ class NetworkService : Service() {
         
         lastTotalRx = TrafficStats.getTotalRxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0 else it }
         lastTotalTx = TrafficStats.getTotalTxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0 else it }
-        lastUpdateDay = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+        
+        val calendar = Calendar.getInstance()
+        lastUpdateDay = calendar.get(Calendar.DAY_OF_YEAR)
+        lastUpdateMonth = calendar.get(Calendar.MONTH)
 
-        val notification = createNotification("Initializing...", "BitsTrack 🚀\nToday: 0 KB")
+        val notification = createNotification("0 B/s", "0 B/s", "0 KB")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
                 this,
@@ -58,22 +66,31 @@ class NetworkService : Service() {
         val rxDelta = if (currentRx >= lastTotalRx) currentRx - lastTotalRx else currentRx
         val txDelta = if (currentTx >= lastTotalTx) currentTx - lastTotalTx else currentTx
 
-        val currentDay = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+        val calendar = Calendar.getInstance()
+        val currentDay = calendar.get(Calendar.DAY_OF_YEAR)
+        val currentMonth = calendar.get(Calendar.MONTH)
+
+        if (currentMonth != lastUpdateMonth) {
+            monthlyTotalBytes = 0
+            lastUpdateMonth = currentMonth
+            hasWarnedMonthly90 = false
+        }
         if (currentDay != lastUpdateDay) {
             todayTotalBytes = 0
             lastUpdateDay = currentDay
+            hasWarnedDaily = false
         }
 
-        todayTotalBytes += (rxDelta + txDelta)
+        val delta = rxDelta + txDelta
+        todayTotalBytes += delta
+        monthlyTotalBytes += delta
         
         val speedDown = formatSpeed(rxDelta)
         val speedUp = formatSpeed(txDelta)
         val totalToday = formatBytes(todayTotalBytes)
 
-        val statusBarText = "↓ $speedDown  ↑ $speedUp"
-        val expandedText = "BitsTrack 🚀\n$statusBarText\nToday: $totalToday"
-
-        updateNotification(statusBarText, expandedText)
+        checkBudgets()
+        updateNotification(speedDown, speedUp, totalToday)
 
         lastTotalRx = currentRx
         lastTotalTx = currentTx
@@ -83,21 +100,62 @@ class NetworkService : Service() {
             putExtra(EXTRA_SPEED_DOWN, speedDown)
             putExtra(EXTRA_SPEED_UP, speedUp)
             putExtra(EXTRA_TODAY_USAGE, totalToday)
+            putExtra(EXTRA_MONTHLY_USAGE_BYTES, monthlyTotalBytes)
+            putExtra(EXTRA_TODAY_USAGE_BYTES, todayTotalBytes)
             `package` = packageName
         }
         sendBroadcast(intent)
     }
 
-    private fun updateNotification(statusBarText: String, expandedText: String) {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, createNotification(statusBarText, expandedText))
+    private fun checkBudgets() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val monthlyLimitGB = prefs.getFloat(KEY_MONTHLY_LIMIT, 0f).toDouble()
+        if (monthlyLimitGB > 0) {
+            val limitBytes = monthlyLimitGB * 1024 * 1024 * 1024
+            if (!hasWarnedMonthly90 && monthlyTotalBytes >= limitBytes * 0.9) {
+                showWarningNotification("⚠️ 90% monthly data used")
+                hasWarnedMonthly90 = true
+            }
+
+            val dailyLimitEnabled = prefs.getBoolean(KEY_DAILY_LIMIT_ENABLED, false)
+            if (dailyLimitEnabled) {
+                val daysInMonth = Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)
+                val dailyLimitBytes = limitBytes / daysInMonth
+                if (!hasWarnedDaily && todayTotalBytes >= dailyLimitBytes) {
+                    showWarningNotification("⚠️ Daily data limit exceeded")
+                    hasWarnedDaily = true
+                }
+            }
+        }
     }
 
-    private fun createNotification(statusBarText: String, expandedText: String): Notification {
+    private fun showWarningNotification(message: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("Data Alert")
+            .setContentText(message)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(System.currentTimeMillis().toInt(), notification)
+    }
+
+    private fun updateNotification(speedDown: String, speedUp: String, totalToday: String) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(NOTIFICATION_ID, createNotification(speedDown, speedUp, totalToday))
+    }
+
+    private fun createNotification(speedDown: String, speedUp: String, totalToday: String): Notification {
+        val title = "↓ $speedDown  ↑ $speedUp"
+        val appName = "BitsTrack 🚀"
+        val expandedDetails = "$appName\nDownload: $speedDown\nUpload: $speedUp\nToday: $totalToday"
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(statusBarText)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+            .setContentTitle(title)
+            .setContentText(appName)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedDetails))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -131,14 +189,18 @@ class NetworkService : Service() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putLong(KEY_TODAY_BYTES, todayTotalBytes)
+            .putLong(KEY_MONTHLY_BYTES, monthlyTotalBytes)
             .putInt(KEY_LAST_DAY, lastUpdateDay)
+            .putInt(KEY_LAST_MONTH, lastUpdateMonth)
             .apply()
     }
 
     private fun loadProgress() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         todayTotalBytes = prefs.getLong(KEY_TODAY_BYTES, 0)
+        monthlyTotalBytes = prefs.getLong(KEY_MONTHLY_BYTES, 0)
         lastUpdateDay = prefs.getInt(KEY_LAST_DAY, -1)
+        lastUpdateMonth = prefs.getInt(KEY_LAST_MONTH, -1)
     }
 
     private fun createNotificationChannel() {
@@ -173,11 +235,18 @@ class NetworkService : Service() {
         private const val CHANNEL_ID = "network_monitor_channel"
         private const val PREFS_NAME = "network_stats_prefs"
         private const val KEY_TODAY_BYTES = "today_bytes"
+        private const val KEY_MONTHLY_BYTES = "monthly_bytes"
         private const val KEY_LAST_DAY = "last_day"
+        private const val KEY_LAST_MONTH = "last_month"
+        
+        const val KEY_MONTHLY_LIMIT = "monthly_limit_gb"
+        const val KEY_DAILY_LIMIT_ENABLED = "daily_limit_enabled"
         
         const val ACTION_STATS_UPDATE = "com.ar.bitstrack.STATS_UPDATE"
         const val EXTRA_SPEED_DOWN = "speed_down"
         const val EXTRA_SPEED_UP = "speed_up"
         const val EXTRA_TODAY_USAGE = "today_usage"
+        const val EXTRA_MONTHLY_USAGE_BYTES = "monthly_usage_bytes"
+        const val EXTRA_TODAY_USAGE_BYTES = "today_usage_bytes"
     }
 }
