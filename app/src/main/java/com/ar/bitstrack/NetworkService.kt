@@ -36,7 +36,7 @@ class NetworkService : Service() {
         lastTotalTx = TrafficStats.getTotalTxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0 else it }
         lastUpdateDay = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
 
-        val notification = createNotification("Initializing...", "Starting monitoring")
+        val notification = createNotification("Initializing...", "BitsTrack 🚀\nToday: 0 KB")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
                 this,
@@ -70,16 +70,15 @@ class NetworkService : Service() {
         val speedUp = formatSpeed(txDelta)
         val totalToday = formatBytes(todayTotalBytes)
 
-        val contentText = "↓ $speedDown  ↑ $speedUp"
-        val expandedText = "Download: $speedDown\nUpload: $speedUp\nToday: $totalToday"
+        val statusBarText = "↓ $speedDown  ↑ $speedUp"
+        val expandedText = "BitsTrack 🚀\n$statusBarText\nToday: $totalToday"
 
-        updateNotification(contentText, expandedText)
+        updateNotification(statusBarText, expandedText)
 
         lastTotalRx = currentRx
         lastTotalTx = currentTx
         saveProgress()
         
-        // Broadcast to Activity
         val intent = Intent(ACTION_STATS_UPDATE).apply {
             putExtra(EXTRA_SPEED_DOWN, speedDown)
             putExtra(EXTRA_SPEED_UP, speedUp)
@@ -89,16 +88,15 @@ class NetworkService : Service() {
         sendBroadcast(intent)
     }
 
-    private fun updateNotification(contentText: String, expandedText: String) {
+    private fun updateNotification(statusBarText: String, expandedText: String) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, createNotification(contentText, expandedText))
+        manager.notify(NOTIFICATION_ID, createNotification(statusBarText, expandedText))
     }
 
-    private fun createNotification(contentText: String, expandedText: String): Notification {
+    private fun createNotification(statusBarText: String, expandedText: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("BitsTrack 🚀")
-            .setContentText(contentText)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(statusBarText)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)

@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.*
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -88,12 +90,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleStartClick() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(intent, 101)
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
         } else {
             startNetworkService()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 101) {
+            if (Settings.canDrawOverlays(this)) {
+                handleStartClick()
+            } else {
+                Toast.makeText(this, "Overlay permission required", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -104,12 +125,14 @@ class MainActivity : ComponentActivity() {
         } else {
             startService(intent)
         }
+        startService(Intent(this, OverlayService::class.java))
         isRunningState.value = true
         Toast.makeText(this, "Monitoring Started 🚀", Toast.LENGTH_SHORT).show()
     }
 
     private fun stopNetworkService() {
         stopService(Intent(this, NetworkService::class.java))
+        stopService(Intent(this, OverlayService::class.java))
         isRunningState.value = false
         statsState.value = NetworkStats()
         Toast.makeText(this, "Monitoring Stopped 🛑", Toast.LENGTH_SHORT).show()
