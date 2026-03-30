@@ -2,18 +2,17 @@ package com.ar.bitstrack
 
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.*
 
 class MainActivity : ComponentActivity() {
 
@@ -22,50 +21,60 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BitsTrackUI {
-                requestPermissionAndStart()
+                handleStartClick()
             }
         }
     }
 
-    private fun requestPermissionAndStart() {
-
-        // Step 1: Notification permission
-        if (Build.VERSION.SDK_INT >= 33 &&
+    private fun handleStartClick() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED
+            != PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
-            return
-        }
-
-        // Step 2: Overlay permission
-        if (!Settings.canDrawOverlays(this)) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
+            // Ask for notification permission — result handled in onRequestPermissionsResult
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_NOTIFICATION_PERMISSION
             )
-            startActivity(intent)
-            Toast.makeText(this, "Enable overlay then press again", Toast.LENGTH_SHORT).show()
-            return
+        } else {
+            startNetworkService()
         }
-
-        // Step 3: Start services ONLY after permissions
-        startServices()
     }
 
-    private fun startServices() {
+    // FIX: Handle permission result so service starts after user grants permission
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startNetworkService()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Notification permission denied. Service may not show notification.",
+                    Toast.LENGTH_LONG
+                ).show()
+                // Start anyway — foreground service requires notification, so we still try
+                startNetworkService()
+            }
+        }
+    }
 
-        Toast.makeText(this, "Starting...", Toast.LENGTH_SHORT).show()
-
+    private fun startNetworkService() {
         val intent = Intent(this, NetworkService::class.java)
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
         } else {
             startService(intent)
         }
+        Toast.makeText(this, "Service Started ✅", Toast.LENGTH_SHORT).show()
+    }
 
-        startService(Intent(this, OverlayService::class.java))
+    companion object {
+        private const val REQUEST_NOTIFICATION_PERMISSION = 100
     }
 }
 

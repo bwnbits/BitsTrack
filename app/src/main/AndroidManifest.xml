@@ -1,10 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ar.bitstrack">
 
-    <!-- Permissions -->
+    <!-- Required for running a foreground service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+
+    <!-- Required on Android 14+ when foregroundServiceType="dataSync" -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+
+    <!-- Required on Android 13+ to post notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
 
     <application
         android:allowBackup="true"
@@ -21,16 +25,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground Service -->
         <service
             android:name=".NetworkService"
-            android:exported="false" />
-
-        <!-- Overlay Service -->
-        <service
-            android:name=".OverlayService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
     </application>
-
 </manifest>
