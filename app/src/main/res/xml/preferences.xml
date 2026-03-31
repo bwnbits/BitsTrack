@@ -48,8 +48,6 @@
         <SeekBarPreference
             app:defaultValue="80"
             app:key="transparency"
-            app:min="20"
-            app:max="100"
             app:seekBarIncrement="5"
             app:title="@string/pref_transparency_title" />
     </PreferenceCategory>

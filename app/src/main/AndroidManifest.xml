@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
     <application
+        android:name=".BitsTrackApp"
         android:allowBackup="true"
         android:label="BitsTrack"
         android:icon="@mipmap/ic_launcher"
@@ -33,12 +34,23 @@
             android:foregroundServiceType="dataSync" />
 
         <service
-            android:name=".OverlayService"
+            android:name=".service.SpeedTileService"
+            android:exported="true"
+            android:label="BitsTrack"
+            android:icon="@android:drawable/ic_menu_compass"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.OverlayService"
             android:exported="false" />
 
         <receiver
             android:name=".receiver.BootReceiver"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>

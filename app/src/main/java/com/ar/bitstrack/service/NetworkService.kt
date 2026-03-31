@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.ar.bitstrack.R
@@ -62,6 +63,10 @@ class NetworkService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
+        if (settingsRepository.overlayEnabled && Settings.canDrawOverlays(this)) {
+            startService(Intent(this, OverlayService::class.java))
+        }
+
         handler.post(updateRunnable)
     }
 
@@ -110,13 +115,14 @@ class NetworkService : Service() {
             putExtra(EXTRA_TODAY_USAGE_BYTES, todayTotalBytes)
             putExtra(EXTRA_RX_DELTA, rxDelta)
             putExtra(EXTRA_TX_DELTA, txDelta)
-            `package` = packageName
+            setPackage(packageName)
         }
         sendBroadcast(intent)
     }
 
     private fun checkBudgets() {
-        val monthlyLimitGB = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getFloat(KEY_MONTHLY_LIMIT, 0f).toDouble()
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val monthlyLimitGB = prefs.getFloat(KEY_MONTHLY_LIMIT, 0f).toDouble()
         if (monthlyLimitGB > 0) {
             val limitBytes = monthlyLimitGB * 1024 * 1024 * 1024
             if (!hasWarnedMonthly90 && monthlyTotalBytes >= limitBytes * 0.9) {
@@ -124,7 +130,7 @@ class NetworkService : Service() {
                 hasWarnedMonthly90 = true
             }
 
-            val dailyLimitEnabled = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_DAILY_LIMIT_ENABLED, false)
+            val dailyLimitEnabled = prefs.getBoolean(KEY_DAILY_LIMIT_ENABLED, false)
             if (dailyLimitEnabled) {
                 val daysInMonth = Calendar.getInstance().getActualMaximum(Calendar.DAY_OF_MONTH)
                 val dailyLimitBytes = limitBytes / daysInMonth
@@ -174,13 +180,13 @@ class NetworkService : Service() {
 
     private fun formatSpeed(bytesPerSecond: Long): String {
         return when (settingsRepository.units) {
-            "kbps" -> String.format("%.1f KB/s", bytesPerSecond / 1024.0)
-            "mbps" -> String.format("%.2f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+            "kbps" -> String.format(Locale.US, "%.1f KB/s", bytesPerSecond / 1024.0)
+            "mbps" -> String.format(Locale.US, "%.2f MB/s", bytesPerSecond / (1024.0 * 1024.0))
             else -> {
                 when {
-                    bytesPerSecond >= 1024 * 1024 * 1024 -> String.format("%.1f GB/s", bytesPerSecond / (1024.0 * 1024.0 * 1024.0))
-                    bytesPerSecond >= 1024 * 1024 -> String.format("%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
-                    bytesPerSecond >= 1024 -> String.format("%.1f KB/s", bytesPerSecond / 1024.0)
+                    bytesPerSecond >= 1024 * 1024 * 1024 -> String.format(Locale.US, "%.1f GB/s", bytesPerSecond / (1024.0 * 1024.0 * 1024.0))
+                    bytesPerSecond >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+                    bytesPerSecond >= 1024 -> String.format(Locale.US, "%.1f KB/s", bytesPerSecond / 1024.0)
                     else -> "$bytesPerSecond B/s"
                 }
             }
@@ -192,20 +198,21 @@ class NetworkService : Service() {
         val mb = kb / 1024.0
         val gb = mb / 1024.0
         return when {
-            gb >= 1 -> String.format("%.2f GB", gb)
-            mb >= 1 -> String.format("%.2f MB", mb)
-            else -> String.format("%.1f KB", kb)
+            gb >= 1 -> String.format(Locale.US, "%.2f GB", gb)
+            mb >= 1 -> String.format(Locale.US, "%.2f MB", mb)
+            else -> String.format(Locale.US, "%.1f KB", kb)
         }
     }
 
     private fun saveProgress() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putLong(KEY_TODAY_BYTES, todayTotalBytes)
-            .putLong(KEY_MONTHLY_BYTES, monthlyTotalBytes)
-            .putInt(KEY_LAST_DAY, lastUpdateDay)
-            .putInt(KEY_LAST_MONTH, lastUpdateMonth)
-            .apply()
+        prefs.edit().apply {
+            putLong(KEY_TODAY_BYTES, todayTotalBytes)
+            putLong(KEY_MONTHLY_BYTES, monthlyTotalBytes)
+            putInt(KEY_LAST_DAY, lastUpdateDay)
+            putInt(KEY_LAST_MONTH, lastUpdateMonth)
+            apply()
+        }
     }
 
     private fun loadProgress() {

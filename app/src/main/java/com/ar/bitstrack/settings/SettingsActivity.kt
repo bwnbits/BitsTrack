@@ -2,22 +2,23 @@ package com.ar.bitstrack.settings
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.ListPreference
-import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SeekBarPreference
+import androidx.preference.SwitchPreferenceCompat
 import com.ar.bitstrack.R
 import com.ar.bitstrack.data.SettingsRepository
+import com.ar.bitstrack.service.NetworkService
+import com.ar.bitstrack.service.OverlayService
 import com.google.android.material.color.DynamicColors
 
 class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Apply dynamic colors if available
-        DynamicColors.applyToActivitiesIfAvailable(this)
-
+        DynamicColors.applyToActivitiesIfAvailable(application)
         setContentView(R.layout.activity_settings)
         if (savedInstanceState == null) {
             supportFragmentManager
@@ -30,7 +31,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun onSupportNavigateUp(): Boolean {
-        onBackPressed()
+        onBackPressedDispatcher.onBackPressed()
         return true
     }
 
@@ -38,10 +39,8 @@ class SettingsActivity : AppCompatActivity() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.preferences, rootKey)
 
-            // Add listener for theme changes
             val themePreference = findPreference<ListPreference>(SettingsRepository.KEY_THEME)
             themePreference?.setOnPreferenceChangeListener { _, newValue ->
-                // Send broadcast to notify MainActivity of theme change
                 val intent = Intent("com.ar.bitstrack.THEME_CHANGED").apply {
                     putExtra("theme", newValue as String)
                 }
@@ -49,16 +48,23 @@ class SettingsActivity : AppCompatActivity() {
                 true
             }
 
-            // Add listener for overlay settings changes
-            val overlayEnabledPreference = findPreference<androidx.preference.SwitchPreferenceCompat>(SettingsRepository.KEY_OVERLAY_ENABLED)
-            val showSeparatePreference = findPreference<androidx.preference.SwitchPreferenceCompat>(SettingsRepository.KEY_SHOW_SEPARATE)
-            val autoHidePreference = findPreference<androidx.preference.SwitchPreferenceCompat>(SettingsRepository.KEY_AUTO_HIDE)
+            val overlayEnabledPreference = findPreference<SwitchPreferenceCompat>(SettingsRepository.KEY_OVERLAY_ENABLED)
+            val showSeparatePreference = findPreference<SwitchPreferenceCompat>(SettingsRepository.KEY_SHOW_SEPARATE)
+            val autoHidePreference = findPreference<SwitchPreferenceCompat>(SettingsRepository.KEY_AUTO_HIDE)
             val overlaySizePreference = findPreference<ListPreference>(SettingsRepository.KEY_OVERLAY_SIZE)
-            val transparencyPreference = findPreference<androidx.preference.SeekBarPreference>(SettingsRepository.KEY_TRANSPARENCY)
+            val transparencyPreference = findPreference<SeekBarPreference>(SettingsRepository.KEY_TRANSPARENCY)
 
-            val settingsChangedListener = androidx.preference.Preference.OnPreferenceChangeListener { _, _ ->
-                // Send broadcast to notify OverlayService of settings change
-                val intent = Intent("com.ar.bitstrack.OVERLAY_SETTINGS_CHANGED")
+            val settingsChangedListener = androidx.preference.Preference.OnPreferenceChangeListener { preference, newValue ->
+                if (preference.key == SettingsRepository.KEY_OVERLAY_ENABLED) {
+                    val enabled = newValue as Boolean
+                    if (enabled && NetworkService.isRunning) {
+                        if (Settings.canDrawOverlays(requireContext())) {
+                            requireContext().startService(Intent(requireContext(), OverlayService::class.java))
+                        }
+                    }
+                }
+                
+                val intent = Intent(OverlayService.ACTION_OVERLAY_SETTINGS_CHANGED)
                 requireContext().sendBroadcast(intent)
                 true
             }
