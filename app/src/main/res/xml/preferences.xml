@@ -2,6 +2,16 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory app:title="@string/category_general">
+        <Preference
+            app:key="usage_summary"
+            app:title="@string/pref_usage_summary_title"
+            app:summary="@string/pref_usage_summary_summary" />
+
+        <Preference
+            app:key="github_release"
+            app:title="@string/pref_github_release_title"
+            app:summary="@string/pref_github_release_summary" />
+
         <ListPreference
             app:defaultValue="system"
             app:entries="@array/theme_entries"

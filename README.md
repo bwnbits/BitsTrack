@@ -13,6 +13,8 @@ floating speed overlay and a Quick Settings tile for toggling monitoring.
 - Optional floating speed overlay, with configurable display options.
 - Quick Settings tile to start or stop monitoring.
 - Optional monthly data limit and daily usage alerts.
+- Settings summary for today, the last seven days, and the current month.
+- Settings action to check and download the latest APK from GitHub Releases.
 - Android settings for themes, units, and overlay behavior.
 
 Network totals are based on Android's device-wide traffic counters while
@@ -65,6 +67,11 @@ In Android Studio, you can also select the `app` configuration and use
 ## Using the app
 
 Start monitoring in BitsTrack to see live speeds and usage in the notification.
+Open **Settings → Data usage summary** to view locally recorded daily, weekly,
+and monthly usage. Totals are recorded only while monitoring is running.
+Choose **Settings → GitHub release** to check for the latest release and
+download its APK; Android's download notification lets you open the downloaded
+file to install it.
 Enable the floating overlay in settings if you want speeds displayed over other
 apps; Android will ask you to grant the required display-over-other-apps
 permission. Notification permission may also be required by Android. Add the

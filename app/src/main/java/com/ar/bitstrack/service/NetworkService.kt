@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.ar.bitstrack.R
 import com.ar.bitstrack.data.SettingsRepository
+import com.ar.bitstrack.data.UsageHistory
 import java.util.*
 
 class NetworkService : Service() {
@@ -22,8 +23,7 @@ class NetworkService : Service() {
     private var lastTotalTx: Long = 0
     private var todayTotalBytes: Long = 0
     private var monthlyTotalBytes: Long = 0
-    private var lastUpdateDay: Int = -1
-    private var lastUpdateMonth: Int = -1
+    private var lastUpdateDateKey: String = ""
 
     private var hasWarnedMonthly90 = false
     private var hasWarnedDaily = false
@@ -47,10 +47,6 @@ class NetworkService : Service() {
         lastTotalRx = TrafficStats.getTotalRxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0 else it }
         lastTotalTx = TrafficStats.getTotalTxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0 else it }
         
-        val calendar = Calendar.getInstance()
-        lastUpdateDay = calendar.get(Calendar.DAY_OF_YEAR)
-        lastUpdateMonth = calendar.get(Calendar.MONTH)
-
         val notification = createNotification("0 B/s", "0 B/s", "0 KB")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
@@ -77,20 +73,18 @@ class NetworkService : Service() {
         val rxDelta = if (currentRx >= lastTotalRx) currentRx - lastTotalRx else currentRx
         val txDelta = if (currentTx >= lastTotalTx) currentTx - lastTotalTx else currentTx
 
-        val calendar = Calendar.getInstance()
-        val currentDay = calendar.get(Calendar.DAY_OF_YEAR)
-        val currentMonth = calendar.get(Calendar.MONTH)
+        val currentDateKey = UsageHistory.dateKey(System.currentTimeMillis())
+        val currentMonthKey = currentDateKey.substring(0, 7)
 
-        if (currentMonth != lastUpdateMonth) {
+        if (currentMonthKey != lastUpdateDateKey.take(7)) {
             monthlyTotalBytes = 0
-            lastUpdateMonth = currentMonth
             hasWarnedMonthly90 = false
         }
-        if (currentDay != lastUpdateDay) {
+        if (currentDateKey != lastUpdateDateKey) {
             todayTotalBytes = 0
-            lastUpdateDay = currentDay
             hasWarnedDaily = false
         }
+        lastUpdateDateKey = currentDateKey
 
         val delta = rxDelta + txDelta
         todayTotalBytes += delta
@@ -105,6 +99,7 @@ class NetworkService : Service() {
 
         lastTotalRx = currentRx
         lastTotalTx = currentTx
+        UsageHistory.recordToday(this, todayTotalBytes)
         saveProgress()
         
         val intent = Intent(ACTION_STATS_UPDATE).apply {
@@ -209,18 +204,36 @@ class NetworkService : Service() {
         prefs.edit().apply {
             putLong(KEY_TODAY_BYTES, todayTotalBytes)
             putLong(KEY_MONTHLY_BYTES, monthlyTotalBytes)
-            putInt(KEY_LAST_DAY, lastUpdateDay)
-            putInt(KEY_LAST_MONTH, lastUpdateMonth)
+            putString(KEY_LAST_DATE, lastUpdateDateKey)
             apply()
         }
     }
 
     private fun loadProgress() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val calendar = Calendar.getInstance()
+        val todayKey = UsageHistory.dateKey(calendar.timeInMillis)
+        val currentMonthKey = todayKey.substring(0, 7)
+        val savedDateKey = prefs.getString(KEY_LAST_DATE, null)
+
         todayTotalBytes = prefs.getLong(KEY_TODAY_BYTES, 0)
         monthlyTotalBytes = prefs.getLong(KEY_MONTHLY_BYTES, 0)
-        lastUpdateDay = prefs.getInt(KEY_LAST_DAY, -1)
-        lastUpdateMonth = prefs.getInt(KEY_LAST_MONTH, -1)
+
+        if (savedDateKey != null) {
+            if (savedDateKey != todayKey) todayTotalBytes = 0
+            if (!savedDateKey.startsWith(currentMonthKey)) monthlyTotalBytes = 0
+        } else {
+            if (prefs.getInt(KEY_LAST_DAY, -1) != calendar.get(Calendar.DAY_OF_YEAR)) {
+                todayTotalBytes = 0
+            }
+            if (prefs.getInt(KEY_LAST_MONTH, -1) != calendar.get(Calendar.MONTH)) {
+                monthlyTotalBytes = 0
+            }
+        }
+
+        lastUpdateDateKey = todayKey
+        UsageHistory.recordToday(this, todayTotalBytes)
+        saveProgress()
     }
 
     private fun createNotificationChannel() {
@@ -261,6 +274,7 @@ class NetworkService : Service() {
         private const val KEY_MONTHLY_BYTES = "monthly_bytes"
         private const val KEY_LAST_DAY = "last_day"
         private const val KEY_LAST_MONTH = "last_month"
+        private const val KEY_LAST_DATE = "last_date"
         
         const val KEY_MONTHLY_LIMIT = "monthly_limit_gb"
         const val KEY_DAILY_LIMIT_ENABLED = "daily_limit_enabled"
