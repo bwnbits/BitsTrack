@@ -43,6 +43,7 @@ class SettingsActivity : AppCompatActivity() {
             themePreference?.setOnPreferenceChangeListener { _, newValue ->
                 val intent = Intent("com.ar.bitstrack.THEME_CHANGED").apply {
                     putExtra("theme", newValue as String)
+                    setPackage(requireContext().packageName)
                 }
                 requireContext().sendBroadcast(intent)
                 true
@@ -65,6 +66,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 
                 val intent = Intent(OverlayService.ACTION_OVERLAY_SETTINGS_CHANGED)
+                    .setPackage(requireContext().packageName)
                 requireContext().sendBroadcast(intent)
                 true
             }

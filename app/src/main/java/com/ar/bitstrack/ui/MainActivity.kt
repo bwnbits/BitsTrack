@@ -74,7 +74,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         checkServiceStatus()
-        registerReceiver(themeReceiver, IntentFilter(ACTION_THEME_CHANGED))
+        ContextCompat.registerReceiver(
+            this,
+            themeReceiver,
+            IntentFilter(ACTION_THEME_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         setContent {
             val theme by viewModel.theme.collectAsState()
@@ -103,12 +108,12 @@ class MainActivity : ComponentActivity() {
         checkServiceStatus()
 
         val filter = IntentFilter(NetworkService.ACTION_STATS_UPDATE)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(receiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     override fun onPause() {

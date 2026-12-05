@@ -196,11 +196,12 @@ class OverlayService : Service() {
             addAction(NetworkService.ACTION_STATS_UPDATE)
             addAction(ACTION_OVERLAY_SETTINGS_CHANGED)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(statsReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(statsReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this,
+            statsReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     private fun applySettings() {
